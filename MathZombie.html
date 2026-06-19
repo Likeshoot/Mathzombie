@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zombie Math 3D: Música Continua y Rápida</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        :root {
+            --primary: #39ff14; 
+            --damage: #ff3333;
+            --dark-bg: #050505;
+            --panel-bg: #141414;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--dark-bg);
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            box-sizing: border-box;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* --- PANTALLA EN PRIMERA PERSONA --- */
+        #canvas-container {
+            flex: 5;
+            position: relative;
+            background-color: #000;
+            border-bottom: 4px solid #222;
+        }
+
+        #three-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Botón de control de audio */
+        #audio-toggle {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid #ffcc00;
+            color: #ffcc00;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            z-index: 20;
+            box-shadow: 0 0 5px rgba(255, 204, 0, 0.3);
+        }
+
+        /* Indicador de distancia en metros */
+        #distance-meter {
+            position: absolute;
+            top: 75px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1rem;
+            font-weight: bold;
+            color: #ffcc00;
+            text-shadow: 0 0 5px #000;
+            z-index: 5;
+            background: rgba(0,0,0,0.6);
+            padding: 4px 12px;
+            border-radius: 4px;
+            border: 1px solid #444;
+        }
+
+        /* --- INTERFAZ SUPERPUESTA EN EL HUD --- */
+        #zone-badge {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            border: 2px solid var(--primary);
+            padding: 6px 20px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--primary);
+            text-shadow: 0 0 10px var(--primary);
+            border-radius: 6px;
+            z-index: 5;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        /* BARRAS DE VIDA FLOTANTES INFERIORES */
+        .bars-overlay {
+            position: absolute;
+            bottom: 15px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 30px;
+            box-sizing: border-box;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .hud-entity {
+            width: 150px;
+            background: rgba(0,0,0,0.85);
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #333;
+            text-align: center;
+        }
+
+        .hud-name { font-size: 0.75rem; font-weight: bold; text-transform: uppercase; margin-bottom: 5px; letter-spacing: 0.5px; }
+        .hp-bar-container { width: 100%; background-color: #222; height: 10px; border-radius: 5px; overflow: hidden; border: 1px solid #111; }
+        .hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #2ecc71, var(--primary)); transition: width 0.3s ease; }
+        #zombie-hp { background: linear-gradient(90deg, #e74c3c, var(--damage)); }
+
+        /* --- PANEL DE COMANDO INFERIOR --- */
+        #control-panel {
+            flex: 4;
+            background-color: var(--panel-bg);
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            box-sizing: border-box;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        #question-box {
+            background-color: #070707;
+            border: 2px solid #333;
+            flex: 1.2;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 15px 25px;
+            font-size: 1.25rem;
+            text-align: center;
+            border-radius: 8px;
+            position: relative;
+        }
+
+        #timer-container {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #timer-label { font-size: 0.55rem; color: #777; text-transform: uppercase; }
+        #timer { font-size: 1.7rem; color: #ffcc00; font-weight: bold; }
+
+        #options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 2; }
+
+        .btn-option {
+            background: linear-gradient(to bottom, #252525, #1c1c1c);
+            border: 1px solid #444;
+            color: #fff;
+            font-family: inherit;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 6px;
+            transition: all 0.15s ease;
+        }
+
+        .btn-option:hover { background: #2a2a2a; border-color: var(--primary); }
+
+        @media (max-width: 768px) {
+            .bars-overlay { padding: 0 10px; bottom: 10px; }
+            .hud-entity { width: 130px; padding: 6px; }
+            #control-panel { flex: 4.5; }
+            #question-box { font-size: 1.1rem; padding: 10px 50px 10px 10px; text-align: left; }
+            .btn-option { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        
+        <div id="canvas-container">
+            <div id="zone-badge">Cargando Entorno...</div>
+            <button id="audio-toggle" onclick="toggleAudio()">🔊 Activar Sonido</button>
+            <div id="distance-meter">Distancia: -- m</div>
+
+            <canvas id="three-canvas"></canvas>
+
+            <div class="bars-overlay">
+                <div class="hud-entity">
+                    <div class="hud-name">🛡️ Base Salón</div>
+                    <div class="hp-bar-container"><div class="hp-bar" id="player-hp-bar"></div></div>
+                </div>
+                <div class="hud-entity">
+                    <div id="hud-zombie-name" class="hud-name" style="color: var(--damage);">Zombie</div>
+                    <div class="hp-bar-container"><div class="hp-bar" id="zombie-hp"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="control-panel">
+            <div id="question-box">
+                <span id="question-text">Inicializando simulación de combate...</span>
+                <div id="timer-container">
+                    <div id="timer-label">Tiempo</div>
+                    <div id="timer">40</div>
+                </div>
+            </div>
+            <div id="options-grid">
+                <button class="btn-option" onclick="checkAnswer(0)">A) Opción 1</button>
+                <button class="btn-option" onclick="checkAnswer(1)">B) Opción 2</button>
+                <button class="btn-option" onclick="checkAnswer(2)">C) Opción 3</button>
+                <button class="btn-option" onclick="checkAnswer(3)">D) Opción 4</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- SINTETIZADOR DE MÚSICA RETRO REFORZADO Y RÁPIDO ---
+        let audioCtx = null;
+        let isAudioPlaying = false;
+        let lastNoteTime = 0;
+
+        // Notas tétricas rápidas chiptune (Escala menor de tensión)
+        const darkMelody = [
+            110.00, 130.81, 116.54, 130.81, 
+            146.83, 130.81, 164.81, 146.83,
+            110.00, 116.54, 130.81, 110.00,
+            98.00,  87.31,  73.42,  87.31
+        ];
+        let melodyIndex = 0;
+
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            // Usamos una llamada cíclica independiente ligada al bucle del renderizado (evita colapsar con las alertas)
+            lastNoteTime = audioCtx.currentTime;
+        }
+
+        function updateMusicLoop() {
+            if (!isAudioPlaying || !audioCtx) return;
+
+            // Intervalo de nota corregido a 200ms (El doble de rápido) para más acción
+            const noteLength = 0.20; 
+            
+            if (audioCtx.currentTime > lastNoteTime + noteLength) {
+                let osc = audioCtx.createOscillator();
+                let gainNode = audioCtx.createGain();
+
+                osc.type = 'triangle'; 
+                osc.frequency.setValueAtTime(darkMelody[melodyIndex], audioCtx.currentTime);
+
+                gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + (noteLength - 0.02));
+
+                osc.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+
+                osc.start(audioCtx.currentTime);
+                osc.stop(audioCtx.currentTime + noteLength);
+
+                melodyIndex = (melodyIndex + 1) % darkMelody.length;
+                lastNoteTime = audioCtx.currentTime;
+            }
+        }
+
+        function playSfx(isCorrect) {
+            if (!audioCtx || !isAudioPlaying) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (isCorrect) {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.12);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            } else {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(30, audioCtx.currentTime + 0.25);
+                gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+            }
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function toggleAudio() {
+            if (!audioCtx) {
+                initAudio();
+                isAudioPlaying = true;
+                document.getElementById("audio-toggle").innerText = "🔇 Mutear Música";
+            } else if (isAudioPlaying) {
+                isAudioPlaying = false;
+                document.getElementById("audio-toggle").innerText = "🔊 Activar Sonido";
+            } else {
+                isAudioPlaying = true;
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                lastNoteTime = audioCtx.currentTime;
+                document.getElementById("audio-toggle").innerText = "🔇 Mutear Música";
+            }
+        }
+
+
+        // --- MOTOR GRÁFICO 3D ---
+        let scene, camera, renderer;
+        let zombieGroup, leftArm, rightArm;
+        let wallLeft, wallRight, floorMesh, ceilingMesh;
+        let mainLight, spotLight;
+
+        const ZOMBIE_START_Z = -20; 
+        const ZOMBIE_END_Z = -2.2;  
+        const MAX_TIME = 40; 
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050705);
+            scene.fog = new THREE.FogExp2(0x050705, 0.08);
+
+            camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.set(0, 1.6, 0); 
+            camera.lookAt(0, 1.5, -10);     
+
+            renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('three-canvas'), antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+
+            mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            mainLight.position.set(0, 4, -5);
+            scene.add(mainLight);
+
+            spotLight = new THREE.PointLight(0x39ff14, 1.5, 15);
+            spotLight.position.set(0, 2, -3);
+            scene.add(spotLight);
+
+            let geoPlane = new THREE.PlaneGeometry(6, 45);
+            floorMesh = new THREE.Mesh(geoPlane, new THREE.MeshStandardMaterial({ color: 0x1f1f1f, roughness: 0.9 }));
+            floorMesh.rotation.x = -Math.PI / 2;
+            floorMesh.position.set(0, 0, -12);
+            scene.add(floorMesh);
+
+            ceilingMesh = new THREE.Mesh(geoPlane, new THREE.MeshStandardMaterial({ color: 0x0f0f0f }));
+            ceilingMesh.rotation.x = Math.PI / 2;
+            ceilingMesh.position.set(0, 3.2, -12);
+            scene.add(ceilingMesh);
+
+            let geoWall = new THREE.PlaneGeometry(45, 3.5);
+            let matWall = new THREE.MeshStandardMaterial({ color: 0x242d24, roughness: 0.7 });
+
+            wallLeft = new THREE.Mesh(geoWall, matWall);
+            wallLeft.rotation.y = Math.PI / 2;
+            wallLeft.position.set(-3, 1.6, -12);
+            scene.add(wallLeft);
+
+            wallRight = new THREE.Mesh(geoWall, matWall);
+            wallRight.rotation.y = -Math.PI / 2;
+            wallRight.position.set(3, 1.6, -12);
+            scene.add(wallRight);
+
+            // Zombie Humanoide
+            zombieGroup = new THREE.Group();
+
+            let torsoGeo = new THREE.BoxGeometry(0.7, 1.1, 0.4);
+            let torsoMat = new THREE.MeshStandardMaterial({ color: 0x2e4a2e, roughness: 0.8 });
+            let torso = new THREE.Mesh(torsoGeo, torsoMat);
+            torso.position.y = 0.55;
+            zombieGroup.add(torso);
+
+            let headGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+            let headMat = new THREE.MeshStandardMaterial({ color: 0x668566, roughness: 0.6 });
+            let head = new THREE.Mesh(headGeo, headMat);
+            head.position.set(0, 1.3, 0);
+            zombieGroup.add(head);
+
+            let eyeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+            let eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3333 });
+            let leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+            leftEye.position.set(-0.12, 1.35, 0.21);
+            let rightEye = leftEye.clone();
+            rightEye.position.x = 0.12;
+            zombieGroup.add(leftEye);
+            zombieGroup.add(rightEye);
+
+            let armGeo = new THREE.BoxGeometry(0.12, 0.12, 0.7);
+            let armMat = new THREE.MeshStandardMaterial({ color: 0x557355 });
+            leftArm = new THREE.Mesh(armGeo, armMat);
+            leftArm.position.set(-0.4, 0.9, 0.3); 
+            zombieGroup.add(leftArm);
+
+            rightArm = new THREE.Mesh(armGeo, armMat);
+            rightArm.position.set(0.4, 0.9, 0.3); 
+            zombieGroup.add(rightArm);
+
+            let legGeo = new THREE.BoxGeometry(0.2, 0.6, 0.2);
+            let legMat = new THREE.MeshStandardMaterial({ color: 0x1b241b });
+            let leftLeg = new THREE.Mesh(legGeo, legMat);
+            leftLeg.position.set(-0.2, -0.3, 0);
+            let rightLeg = leftLeg.clone();
+            rightLeg.position.x = 0.2;
+            zombieGroup.add(leftLeg);
+            zombieGroup.add(rightLeg);
+
+            zombieGroup.position.set(0, 0.8, ZOMBIE_START_Z);
+            scene.add(zombieGroup);
+
+            animate3D();
+        }
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+
+            // Ejecuta el audio sincronizado con el render principal de forma blindada
+            updateMusicLoop();
+
+            if (zombieGroup) {
+                let time = Date.now() * 0.008; // Movimiento físico de extremidades adaptado a la velocidad musical
+                zombieGroup.position.y = 0.8 + Math.sin(time) * 0.04;
+                zombieGroup.rotation.y = Math.sin(time * 0.5) * 0.05;
+
+                if(leftArm && rightArm) {
+                    leftArm.position.y = 0.9 + Math.sin(time) * 0.06;
+                    rightArm.position.y = 0.9 - Math.sin(time) * 0.06;
+                }
+
+                let ratio = (MAX_TIME - timeLeft) / MAX_TIME; 
+                let targetZ = ZOMBIE_START_Z + (ZOMBIE_END_Z - ZOMBIE_START_Z) * ratio;
+                zombieGroup.position.z += (targetZ - zombieGroup.position.z) * 0.08;
+
+                let distance = Math.max(0, Math.round(Math.abs(zombieGroup.position.z)));
+                document.getElementById("distance-meter").innerText = "Distancia: " + distance + " m";
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+
+        // --- LÓGICA DE JUEGO MÁTEMATICO ---
+        const gameData = [
+            {
+                zoneName: "ZONA 1: ESCUELA ABANDONADA",
+                zombieName: "Zombie Flojo",
+                zombieColor: 0x5a7a5a,
+                wallColor: 0x223022,
+                deathQuote: "🥱 Zombie Flojo dice:\n\"Al fin... podré dormir diez horas seguidas... sin resolver sumas...\"",
+                questions: [
+                    { q: "¡El Zombie Flojo se acerca despacio! Resuelve: 15 - 4 × 3", a: ["3", "33", "7", "11"], correct: 0 },
+                    { q: "¡No dejes que avance! Aplica jerarquía: (20 ÷ 4) + 2 × 5", a: ["35", "15", "25", "12"], correct: 1 }
+                ]
+            },
+            {
+                zoneName: "ZONA 2: CALLEJÓN DEL MALECÓN",
+                zombieName: "Zombie Alvaradeño",
+                zombieColor: 0xd49a3f,
+                wallColor: 0x3d2b1d,
+                deathQuote: "🤠 Zombie Alvaradeño dice:\n\"¡Ay mi madre! ¡Me ganaron los del salón, pariente! ¡Mejor me regreso al río!\"",
+                questions: [
+                    { q: "¡El Zombie Alvaradeño corre por el pasillo! Despeja x: 3x - 6 = 12", a: ["x = 4", "x = 8", "x = 6", "x = 2"], correct: 2 },
+                    { q: "¡Detenlo rápido! Encuentra x: 2x + 10 = 30", a: ["x = 10", "x = 20", "x = 5", "x = 15"], correct: 0 }
+                ]
+            },
+            {
+                zoneName: "ZONA 3: ALCANTARILLAS TÓXICAS",
+                zombieName: "Zombie Apestoso",
+                zombieColor: 0x00ff66,
+                wallColor: 0x122415,
+                deathQuote: "🤢 Zombie Apestoso dice:\n\"¡Uf... me ganaron!... Pero el tufo a calcetín sucio se queda aquí...\"",
+                questions: [
+                    { q: "¡El gas tóxico te nubla la vista! Resuelve: -5 + 8 - 10", a: ["-7", "3", "-13", "7"], correct: 0 },
+                    { q: "¡Te va a alcanzar! Calcula el resultado de: 4 × (-3) + 15", a: ["27", "-3", "3", "-27"], correct: 2 }
+                ]
+            },
+            {
+                zoneName: "ZONA FINAL: BÚNKER DEL LABORATORIO",
+                zombieName: "Zombie Genio (JEFE FINAL)",
+                zombieColor: 0xbc3fff,
+                wallColor: 0x181428,
+                deathQuote: "🧠 Zombie Genio dice:\n\"¡IMPOSIBLE! ¡Mi coeficiente de 300 ha sido superado por simples estudiantes! ¡NOOOO!...\"",
+                questions: [
+                    { q: "⚡ ¡EL REY DE LOS EXÁMENES! Simplifica la potencia: (3²)³", a: ["3⁵", "3⁶", "9⁶", "27"], correct: 1 },
+                    { q: "⚡ ¡Frena el experimento! Si 2x + 5 = x + 15, ¿cuánto vale x?", a: ["x = 10", "x = 5", "x = 20", "x = 15"], correct: 0 }
+                ]
+            }
+        ];
+
+        let currentZoneIndex = 0;
+        let zombieHP = 100;
+        let baseHP = 100; 
+        let timeLeft = MAX_TIME; 
+        let timerInterval;
+        let activeQuestionsQueue = [];
+        let currentQuestion = null;
+
+        const questionText = document.getElementById("question-text");
+        const optionsButtons = document.querySelectorAll(".btn-option");
+        const zombieHpBar = document.getElementById("zombie-hp");
+        const playerHpBar = document.getElementById("player-hp-bar");
+        const zombieNameLabel = document.getElementById("hud-zombie-name");
+        const zoneBadge = document.getElementById("zone-badge");
+        const timerDisplay = document.getElementById("timer");
+
+        function initGame() {
+            baseHP = 100;
+            currentZoneIndex = 0;
+            setTimeout(() => {
+                init3D();
+                loadZone(currentZoneIndex);
+            }, 100);
+        }
+
+        function loadZone(zoneIdx) {
+            if (zoneIdx >= gameData.length) {
+                alert("🏆 ¡VICTORIA TOTAL DESDE EL SALÓN! 🏆\n\nDefendieron la posición con velocidad matemática.");
+                resetGame();
+                return;
+            }
+            currentZoneIndex = zoneIdx;
+            zombieHP = 100;
+            
+            prepareQuestionsForZone(currentZoneIndex);
+            
+            zoneBadge.innerText = gameData[currentZoneIndex].zoneName;
+            zombieNameLabel.innerText = gameData[currentZoneIndex].zombieName;
+            
+            if(zombieGroup) {
+                zombieGroup.position.z = ZOMBIE_START_Z; 
+                zombieGroup.children.forEach(mesh => {
+                    if(mesh.geometry.type === "BoxGeometry" && mesh.position.y === 0.55) {
+                        mesh.material.color.setHex(gameData[currentZoneIndex].zombieColor);
+                    }
+                });
+                wallLeft.material.color.setHex(gameData[currentZoneIndex].wallColor);
+                wallRight.material.color.setHex(gameData[currentZoneIndex].wallColor);
+            }
+
+            updateBars();
+            loadQuestion();
+        }
+
+        function prepareQuestionsForZone(zoneIdx) {
+            let originalQuestions = [...gameData[zoneIdx].questions];
+            for (let i = originalQuestions.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [originalQuestions[i], originalQuestions[j]] = [originalQuestions[j], originalQuestions[i]];
+            }
+            activeQuestionsQueue = originalQuestions;
+        }
+
+        function loadQuestion() {
+            clearInterval(timerInterval);
+            timeLeft = MAX_TIME; 
+            timerDisplay.innerText = timeLeft;
+
+            if (activeQuestionsQueue.length === 0) {
+                prepareQuestionsForZone(currentZoneIndex);
+            }
+
+            currentQuestion = activeQuestionsQueue.shift();
+            questionText.innerText = currentQuestion.q;
+
+            optionsButtons.forEach((btn, index) => {
+                btn.innerText = currentQuestion.a[index];
+            });
+
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerDisplay.innerText = timeLeft;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    triggerEnemyAttack();
+                }
+            }, 1000);
+        }
+
+        function checkAnswer(selectedIndex) {
+            clearInterval(timerInterval);
+            let zone = gameData[currentZoneIndex];
+
+            if (selectedIndex === currentQuestion.correct) {
+                zombieHP -= 50; 
+                playSfx(true); 
+                
+                zombieGroup.position.z -= 4;
+                if(zombieGroup.position.z < ZOMBIE_START_Z) zombieGroup.position.z = ZOMBIE_START_Z;
+                
+                spotLight.color.setHex(0x39ff14); 
+                setTimeout(() => { spotLight.color.setHex(0xffffff); }, 200);
+
+            } else {
+                triggerEnemyAttack();
+            }
+
+            updateBars();
+
+            // Sincronización del bucle temporal para evitar cortes en el contexto de audio principal
+            if (audioCtx && isAudioPlaying) lastNoteTime = audioCtx.currentTime;
+
+            setTimeout(() => {
+                if (zombieHP <= 0) {
+                    alert(zone.deathQuote);
+                    loadZone(currentZoneIndex + 1);
+                } else {
+                    if (baseHP > 0) loadQuestion();
+                }
+            }, 600);
+        }
+
+        function triggerEnemyAttack() {
+            baseHP -= 50; 
+            playSfx(false); 
+
+            zombieGroup.position.z = ZOMBIE_END_Z + 0.6;
+            spotLight.color.setHex(0xff0000); 
+            spotLight.intensity = 5;
+
+            setTimeout(() => {
+                zombieGroup.position.z = ZOMBIE_START_Z; 
+                spotLight.color.setHex(0x39ff14);
+                spotLight.intensity = 1.5;
+            }, 400);
+            
+            if (baseHP <= 0) {
+                setTimeout(() => {
+                    alert("🚨 GAME OVER 🚨\nEl zombie rompió tu barricada.\n\nReiniciando simulación.");
+                    resetGame();
+                }, 200);
+            }
+        }
+
+        function updateBars() {
+            zombieHpBar.style.width = zombieHP + "%";
+            playerHpBar.style.width = (baseHP < 0 ? 0 : Math.min(baseHP, 100)) + "%";
+        }
+
+        function resetGame() {
+            clearInterval(timerInterval);
+            baseHP = 100;
+            currentZoneIndex = 0;
+            loadZone(currentZoneIndex);
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
